@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Pharm Study Help Monitor</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #141414;
+        --muted: #5f6368;
+        --line: #d8dde3;
+        --soft: #f6f7f9;
+        --good: #027a48;
+        --warn: #b42318;
+        --review: #9a6700;
+        --button: #1f2937;
+      }
+      * { box-sizing: border-box; }
+      body {
+        color: var(--ink);
+        font-family: Arial, sans-serif;
+        line-height: 1.45;
+        margin: 0;
+        background: #ffffff;
+      }
+      main { max-width: 1180px; margin: 0 auto; padding: 24px; }
+      header {
+        align-items: end;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        gap: 16px;
+        justify-content: space-between;
+        margin-bottom: 18px;
+        padding-bottom: 14px;
+      }
+      h1 { font-size: 1.35rem; margin: 0; }
+      h2 { font-size: 1.05rem; margin: 0 0 8px; }
+      h3 { font-size: 1.02rem; margin: 0; }
+      .queue-note { color: var(--muted); margin: 4px 0 0; }
+      .card { border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin: 12px 0; }
+      .card-head {
+        align-items: start;
+        display: grid;
+        gap: 10px;
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      .meta { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
+      .pill {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        display: inline-block;
+        font-size: 0.78rem;
+        font-weight: 700;
+        padding: 2px 8px;
+        text-transform: uppercase;
+      }
+      .pill.queued { color: var(--good); }
+      .pill.review { color: var(--review); }
+      .pill.approved { color: #175cd3; }
+      .pill.sent { color: var(--muted); }
+      .pill.dismissed { color: var(--muted); }
+      .risk { color: #b42318; font-weight: 700; }
+      .ok { color: #027a48; font-weight: 700; }
+      .grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: minmax(0, 1.25fr) minmax(280px, 0.75fr);
+        margin-top: 12px;
+      }
+      .panel { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+      textarea {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        font: inherit;
+        min-height: 150px;
+        padding: 10px;
+        resize: vertical;
+        width: 100%;
+      }
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      button, .button {
+        background: var(--button);
+        border: 1px solid var(--button);
+        border-radius: 6px;
+        color: #ffffff;
+        cursor: pointer;
+        display: inline-block;
+        font: inherit;
+        padding: 7px 10px;
+        text-decoration: none;
+      }
+      .secondary {
+        background: #ffffff;
+        color: var(--button);
+      }
+      .danger {
+        background: #ffffff;
+        border-color: var(--warn);
+        color: var(--warn);
+      }
+      .flags {
+        color: var(--warn);
+        font-size: 0.92rem;
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 800px) {
+        main { padding: 16px; }
+        header, .card-head, .grid { display: block; }
+        .pill { margin-top: 8px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+    <header>
+      <div>
+        <h1>Pharm Study Help Queue</h1>
+        <p class="queue-note">Recent Reddit threads that look like pharm study questions.</p>
+      </div>
+      <div class="meta">Open the thread before replying.</div>
+    </header>
+
+    {% for item in items %}
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3><a href="{{ item.permalink }}" target="_blank">{{ item.title }}</a></h3>
+          <div class="meta">
+            r/{{ item.subreddit }} · {{ item.item_type }} · score {{ '%.1f' % item.relevance_score }} · u/{{ item.author }}
+          </div>
+        </div>
+        <span class="pill {{ item.review_status }}">{{ item.review_status }}</span>
+      </div>
+
+      <div class="grid">
+        <section>
+          <h2>Draft</h2>
+          <textarea id="draft-{{ item.id }}">{{ item.reply_draft }}</textarea>
+          <div class="actions">
+            <button type="button" onclick="copyDraft('{{ item.id }}')">Copy draft</button>
+            <a class="button secondary" href="{{ item.permalink }}" target="_blank">Open Reddit</a>
+            <form method="post" action="/admin/replies/log">
+              <input type="hidden" name="subreddit" value="{{ item.subreddit }}" />
+              <input type="hidden" name="source_id" value="{{ item.source_id }}" />
+              <button type="submit">Log replied</button>
+            </form>
+            <form method="post" action="/admin/opportunities/{{ item.id }}/status">
+              <input type="hidden" name="status" value="approved" />
+              <button class="secondary" type="submit">Approve</button>
+            </form>
+            <form method="post" action="/admin/opportunities/{{ item.id }}/status">
+              <input type="hidden" name="status" value="dismissed" />
+              <button class="danger" type="submit">Dismiss</button>
+            </form>
+          </div>
+        </section>
+
+        <aside class="panel">
+          <p><strong>Why it matched:</strong> {{ item.reasoning }}</p>
+          <p><strong>Reply idea:</strong> {{ item.suggested_angle }}</p>
+          <p><strong>Rule:</strong> {{ rules.get(item.subreddit, 'No rule set yet - update subreddit_rules.json') }}</p>
+          {% if item.safety_flags and item.safety_flags != '[]' %}
+            <p class="flags"><strong>Check first:</strong> {{ item.safety_flags }}</p>
+          {% endif %}
+
+          {% set count = reply_counts.get(item.subreddit, 0) %}
+          <p>
+            Manual replies in last 24h for r/{{ item.subreddit }}: {{ count }}
+            {% if count >= 3 %}
+              <span class="risk">pause before replying again</span>
+            {% else %}
+              <span class="ok">ok</span>
+            {% endif %}
+          </p>
+        </aside>
+      </div>
+    </div>
+    {% else %}
+    <p>No opportunities met threshold yet.</p>
+    {% endfor %}
+    </main>
+    <script>
+      async function copyDraft(id) {
+        const textarea = document.getElementById(`draft-${id}`);
+        await navigator.clipboard.writeText(textarea.value);
+      }
+    </script>
+  </body>
+</html>
